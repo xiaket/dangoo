@@ -1,0 +1,522 @@
+--- a/src/django_orm/conf/__init__.py
++++ b/src/django_orm/conf/__init__.py
+@@ -218,20 +218,17 @@
+             setattr(holder, name, value)
+         self._wrapped = holder
+ 
+-    @staticmethod
+-    def _add_script_prefix(value):
++    def _add_script_prefix(self, value):
+         """
+         Add SCRIPT_NAME prefix to relative paths.
+ 
+         Useful when the app is being served at a subpath and manually prefixing
+         subpath to STATIC_URL and MEDIA_URL in settings is inconvenient.
+         """
+-        # Don't apply prefix to absolute paths and URLs.
+         if value.startswith(("http://", "https://", "/")):
+             return value
+-        from django_orm.urls import get_script_prefix
+-
+-        return "%s%s" % (get_script_prefix(), value)
++        prefix = (self.FORCE_SCRIPT_NAME or "").rstrip("/")
++        return f"{prefix}/{value}"
+ 
+     @property
+     def configured(self):
+--- a/src/django_orm/contrib/gis/forms/widgets.py
++++ b/src/django_orm/contrib/gis/forms/widgets.py
+@@ -6,7 +6,6 @@
+ from django_orm.contrib.gis.geos import GEOSException, GEOSGeometry
+ from django_orm.contrib.gis.geos.prototypes.io import MAX_GEOM_COLLECTIONS
+ from django_orm.forms.widgets import Widget
+-from django_orm.utils.log import log_message
+ from django_orm.utils.text import trim_value
+ 
+ logger = logging.getLogger("django_orm.contrib.gis")
+@@ -44,12 +43,12 @@
+         except (GEOSException, GDALException, ValueError, TypeError) as err:
+             # Trim large values, keeping the suffix out of the escaped args.
+             trimmed, suffix = trim_value(value)
+-            log_message(
+-                logger,
++            if isinstance(trimmed, str):
++                trimmed = trimmed.encode("unicode_escape").decode("ascii")
++            logger.error(
+                 "Error creating geometry from value '%s" + suffix + "' (%s)",
+                 trimmed,
+                 err,
+-                level="error",
+             )
+         return None
+ 
+--- a/src/django_orm/contrib/gis/shortcuts.py
++++ b/src/django_orm/contrib/gis/shortcuts.py
+@@ -2,8 +2,6 @@
+ from io import BytesIO
+ 
+ from django_orm.conf import settings
+-from django_orm.http import HttpResponse
+-from django_orm.template import loader
+ 
+ # NumPy supported?
+ try:
+@@ -19,22 +17,3 @@
+         zf.writestr("doc.kml", kml.encode(settings.DEFAULT_CHARSET))
+     kmz.seek(0)
+     return kmz.read()
+-
+-
+-def render_to_kml(*args, **kwargs):
+-    "Render the response as KML (using the correct MIME type)."
+-    return HttpResponse(
+-        loader.render_to_string(*args, **kwargs),
+-        content_type="application/vnd.google-earth.kml+xml",
+-    )
+-
+-
+-def render_to_kmz(*args, **kwargs):
+-    """
+-    Compress the KML content and return as KMZ (using the correct
+-    MIME type).
+-    """
+-    return HttpResponse(
+-        compress_kml(loader.render_to_string(*args, **kwargs)),
+-        content_type="application/vnd.google-earth.kmz",
+-    )
+--- a/src/django_orm/core/checks/__init__.py
++++ b/src/django_orm/core/checks/__init__.py
+@@ -14,20 +14,9 @@
+ from .registry import Tags, register, run_checks, tag_exists
+ 
+ # Import these to force registration of checks
+-import django_orm.core.checks.async_checks  # NOQA isort:skip
+-import django_orm.core.checks.caches  # NOQA isort:skip
+-import django_orm.core.checks.commands  # NOQA isort:skip
+-import django_orm.core.checks.compatibility.django_4_0  # NOQA isort:skip
+ import django_orm.core.checks.database  # NOQA isort:skip
+ import django_orm.core.checks.files  # NOQA isort:skip
+-import django_orm.core.checks.mail  # NOQA isort:skip
+ import django_orm.core.checks.model_checks  # NOQA isort:skip
+-import django_orm.core.checks.security.base  # NOQA isort:skip
+-import django_orm.core.checks.security.csrf  # NOQA isort:skip
+-import django_orm.core.checks.security.sessions  # NOQA isort:skip
+-import django_orm.core.checks.templates  # NOQA isort:skip
+-import django_orm.core.checks.translation  # NOQA isort:skip
+-import django_orm.core.checks.urls  # NOQA isort:skip
+ 
+ __all__ = [
+     "CheckMessage",
+--- a/src/django_orm/core/management/__init__.py
++++ b/src/django_orm/core/management/__init__.py
+@@ -23,7 +23,6 @@
+     handle_default_options,
+ )
+ from django_orm.core.management.color import color_style
+-from django_orm.utils import autoreload
+ 
+ 
+ def find_commands(management_dir):
+@@ -387,34 +386,7 @@
+             self.settings_exception = exc
+ 
+         if settings.configured:
+-            # Start the auto-reloading dev server even if the code is broken.
+-            # The hardcoded condition is a code smell but we can't rely on a
+-            # flag on the command class because we haven't located it yet.
+-            if subcommand == "runserver" and "--noreload" not in self.argv:
+-                try:
+-                    autoreload.check_errors(django_orm.setup)()
+-                except Exception:
+-                    # The exception will be raised later in the child process
+-                    # started by the autoreloader. Pretend it didn't happen by
+-                    # loading an empty list of applications.
+-                    apps.all_models = defaultdict(dict)
+-                    apps.app_configs = {}
+-                    apps.apps_ready = apps.models_ready = apps.ready = True
+-
+-                    # Remove options not compatible with the built-in runserver
+-                    # (e.g. options for the contrib.staticfiles' runserver).
+-                    # Changes here require manually testing as described in
+-                    # #27522.
+-                    _parser = self.fetch_command("runserver").create_parser(
+-                        "django", "runserver"
+-                    )
+-                    _options, _args = _parser.parse_known_args(self.argv[2:])
+-                    for _arg in _args:
+-                        self.argv.remove(_arg)
+-
+-            # In all other cases, django_orm.setup() is required to succeed.
+-            else:
+-                django_orm.setup()
++            django_orm.setup()
+ 
+         self.autocomplete()
+ 
+@@ -430,7 +402,7 @@
+         # Special-cases: We want 'django-orm --version' and
+         # 'django-orm --help' to work, for backwards compatibility.
+         elif subcommand == "version" or self.argv[1:] == ["--version"]:
+-            sys.stdout.write(django_orm.get_version() + "\n")
++            sys.stdout.write(django_orm.__version__ + "\n")
+         elif self.argv[1:] in (["--help"], ["-h"]):
+             sys.stdout.write(self.main_help_text() + "\n")
+         else:
+--- a/src/django_orm/db/__init__.py
++++ b/src/django_orm/db/__init__.py
+@@ -1,4 +1,3 @@
+-from django_orm.core import signals
+ from django_orm.db.utils import (
+     DEFAULT_DB_ALIAS,
+     DJANGO_VERSION_PICKLE_KEY,
+@@ -43,21 +42,13 @@
+ connection = ConnectionProxy(connections, DEFAULT_DB_ALIAS)
+ 
+ 
+-# Register an event to reset saved queries when a Django request is started.
+ def reset_queries(**kwargs):
++    """Clear the query log on initialized connections in the current context."""
+     for conn in connections.all(initialized_only=True):
+         conn.queries_log.clear()
+ 
+ 
+-signals.request_started.connect(reset_queries)
+-
+-
+-# Register an event to reset transaction state and close connections past
+-# their lifetime.
+ def close_old_connections(**kwargs):
++    """Close initialized connections that are unusable or past their lifetime."""
+     for conn in connections.all(initialized_only=True):
+         conn.close_if_unusable_or_obsolete()
+-
+-
+-signals.request_started.connect(close_old_connections)
+-signals.request_finished.connect(close_old_connections)
+--- a/src/django_orm/db/utils.py
++++ b/src/django_orm/db/utils.py
+@@ -108,6 +108,9 @@
+     Return a database backend's "base" module given a fully qualified database
+     backend name, or raise an error if it doesn't exist.
+     """
++    if backend_name.startswith(("django.db.backends.", "django.contrib.gis.db.backends.")):
++        backend_name = backend_name.replace("django.", "django_orm.", 1)
++
+     # This backend was renamed in Django 1.9.
+     if backend_name == "django_orm.db.backends.postgresql_psycopg2":
+         backend_name = "django_orm.db.backends.postgresql"
+--- a/src/django_orm/template/__init__.py
++++ b/src/django_orm/template/__init__.py
+@@ -70,6 +70,5 @@
+ from .library import Library  # NOQA isort:skip
+ 
+ # Import the .autoreload module to trigger the registrations of signals.
+-from . import autoreload  # NOQA isort:skip
+ 
+ __all__ += ("Template", "Context", "RequestContext")
+--- a/src/django_orm/template/backends/dummy.py
++++ b/src/django_orm/template/backends/dummy.py
+@@ -5,7 +5,6 @@
+ from django_orm.utils.html import conditional_escape
+ 
+ from .base import BaseEngine
+-from .utils import csrf_input_lazy, csrf_token_lazy
+ 
+ 
+ class TemplateStrings(BaseEngine):
+@@ -45,7 +44,4 @@
+             context = {}
+         else:
+             context = {k: conditional_escape(v) for k, v in context.items()}
+-        if request is not None:
+-            context["csrf_input"] = csrf_input_lazy(request)
+-            context["csrf_token"] = csrf_token_lazy(request)
+         return self.safe_substitute(context)
+--- a/src/django_orm/template/backends/jinja2.py
++++ b/src/django_orm/template/backends/jinja2.py
+@@ -8,7 +8,6 @@
+ from django_orm.utils.module_loading import import_string
+ 
+ from .base import BaseEngine
+-from .utils import csrf_input_lazy, csrf_token_lazy
+ 
+ 
+ class Jinja2(BaseEngine):
+@@ -66,8 +65,6 @@
+             context = {}
+         if request is not None:
+             context["request"] = request
+-            context["csrf_input"] = csrf_input_lazy(request)
+-            context["csrf_token"] = csrf_token_lazy(request)
+             for context_processor in self.backend.template_context_processors:
+                 context.update(context_processor(request))
+         try:
+--- a/src/django_orm/template/context.py
++++ b/src/django_orm/template/context.py
+@@ -2,7 +2,7 @@
+ from copy import copy
+ 
+ # Hard-coded processor for easier use of CSRF protection.
+-_builtin_context_processors = ("django_orm.template.context_processors.csrf",)
++_builtin_context_processors = ()
+ 
+ 
+ class ContextPopException(Exception):
+--- a/src/django_orm/template/defaulttags.py
++++ b/src/django_orm/template/defaulttags.py
+@@ -10,10 +10,10 @@
+ from itertools import groupby
+ 
+ from django_orm.conf import settings
+-from django_orm.http import QueryDict
+ from django_orm.utils import csp, timezone
+-from django_orm.utils.datastructures import DeferredSubDict
++from django_orm.utils.datastructures import DeferredSubDict, MultiValueDict
+ from django_orm.utils.html import conditional_escape, escape, format_html
++from django_orm.utils.http import urlencode
+ from django_orm.utils.lorem_ipsum import paragraphs, words
+ from django_orm.utils.safestring import mark_safe
+ 
+@@ -473,55 +473,6 @@
+         return self.mapping.get(self.tagtype, "")
+ 
+ 
+-class URLNode(Node):
+-    child_nodelists = ()
+-
+-    def __init__(self, view_name, args, kwargs, asvar):
+-        self.view_name = view_name
+-        self.args = args
+-        self.kwargs = kwargs
+-        self.asvar = asvar
+-
+-    def __repr__(self):
+-        return "<%s view_name='%s' args=%s kwargs=%s as=%s>" % (
+-            self.__class__.__qualname__,
+-            self.view_name,
+-            repr(self.args),
+-            repr(self.kwargs),
+-            repr(self.asvar),
+-        )
+-
+-    def render(self, context):
+-        from django_orm.urls import NoReverseMatch, reverse
+-
+-        args = [arg.resolve(context) for arg in self.args]
+-        kwargs = {k: v.resolve(context) for k, v in self.kwargs.items()}
+-        view_name = self.view_name.resolve(context)
+-        try:
+-            current_app = context.request.current_app
+-        except AttributeError:
+-            try:
+-                current_app = context.request.resolver_match.namespace
+-            except AttributeError:
+-                current_app = None
+-        # Try to look up the URL. If it fails, raise NoReverseMatch unless the
+-        # {% url ... as var %} construct is used, in which case return nothing.
+-        url = ""
+-        try:
+-            url = reverse(view_name, args=args, kwargs=kwargs, current_app=current_app)
+-        except NoReverseMatch:
+-            if self.asvar is None:
+-                raise
+-
+-        if self.asvar:
+-            context[self.asvar] = url
+-            return ""
+-        else:
+-            if context.autoescape:
+-                url = conditional_escape(url)
+-            return url
+-
+-
+ class VerbatimNode(Node):
+     def __init__(self, content):
+         self.content = content
+@@ -1324,14 +1275,14 @@
+     """
+     if not args:
+         args = [context.request.GET]
+-    params = QueryDict(mutable=True)
++    params = MultiValueDict()
+     for d in [*args, kwargs]:
+         if not isinstance(d, Mapping):
+             raise TemplateSyntaxError(
+                 "querystring requires mappings for positional arguments (got "
+                 "%r instead)." % d
+             )
+-        items = d.lists() if isinstance(d, QueryDict) else d.items()
++        items = d.lists() if isinstance(d, MultiValueDict) else d.items()
+         for key, value in items:
+             if not isinstance(key, str):
+                 raise TemplateSyntaxError(
+@@ -1345,7 +1296,7 @@
+                 params.setlist(key, [v for v in value if v is not None])
+             else:
+                 params[key] = value
+-    query_string = params.urlencode() if params else ""
++    query_string = urlencode(params, doseq=True)
+     return f"?{query_string}"
+ 
+ 
+@@ -1512,79 +1463,6 @@
+ 
+ 
+ @register.tag
+-def url(parser, token):
+-    r"""
+-    Return an absolute URL matching the given view with its parameters.
+-
+-    This is a way to define links that aren't tied to a particular URL
+-    configuration::
+-
+-        {% url "url_name" arg1 arg2 %}
+-
+-        or
+-
+-        {% url "url_name" name1=value1 name2=value2 %}
+-
+-    The first argument is a URL pattern name. Other arguments are
+-    space-separated values that will be filled in place of positional and
+-    keyword arguments in the URL. Don't mix positional and keyword arguments.
+-    All arguments for the URL must be present.
+-
+-    For example, if you have a view ``app_name.views.client_details`` taking
+-    the client's id and the corresponding line in a URLconf looks like this::
+-
+-        path(
+-            'client/<int:id>/',
+-            views.client_details,
+-            name='client-detail-view',
+-        )
+-
+-    and this app's URLconf is included into the project's URLconf under some
+-    path::
+-
+-        path('clients/', include('app_name.urls'))
+-
+-    then in a template you can create a link for a certain client like this::
+-
+-        {% url "client-detail-view" client.id %}
+-
+-    The URL will look like ``/clients/client/123/``.
+-
+-    The first argument may also be the name of a template variable that will be
+-    evaluated to obtain the view name or the URL name, e.g.::
+-
+-        {% with url_name="client-detail-view" %}
+-        {% url url_name client.id %}
+-        {% endwith %}
+-    """
+-    bits = token.split_contents()
+-    if len(bits) < 2:
+-        raise TemplateSyntaxError(
+-            "'%s' takes at least one argument, a URL pattern name." % bits[0]
+-        )
+-    viewname = parser.compile_filter(bits[1])
+-    args = []
+-    kwargs = {}
+-    asvar = None
+-    bits = bits[2:]
+-    if len(bits) >= 2 and bits[-2] == "as":
+-        asvar = bits[-1]
+-        bits = bits[:-2]
+-
+-    for bit in bits:
+-        match = kwarg_re.match(bit)
+-        if not match:
+-            raise TemplateSyntaxError("Malformed arguments to url tag")
+-        name, value = match.groups()
+-        if name:
+-            kwargs[name] = parser.compile_filter(value)
+-        else:
+-            args.append(parser.compile_filter(value))
+-
+-    return URLNode(viewname, args, kwargs, asvar)
+-
+-
+-@register.tag
+ def verbatim(parser, token):
+     """
+     Stop the template engine from rendering the contents of this block tag.
+--- a/src/django_orm/templatetags/static.py
++++ b/src/django_orm/templatetags/static.py
+@@ -1,7 +1,6 @@
+ from urllib.parse import quote, urljoin
+ 
+ from django_orm import template
+-from django_orm.apps import apps
+ from django_orm.utils.encoding import iri_to_uri
+ from django_orm.utils.html import conditional_escape
+ 
+@@ -123,12 +122,7 @@
+ 
+     @classmethod
+     def handle_simple(cls, path):
+-        if apps.is_installed("django_orm.contrib.staticfiles"):
+-            from django_orm.contrib.staticfiles.storage import staticfiles_storage
+-
+-            return staticfiles_storage.url(path)
+-        else:
+-            return urljoin(PrefixNode.handle_simple("STATIC_URL"), quote(path))
++        return urljoin(PrefixNode.handle_simple("STATIC_URL"), quote(path))
+ 
+     @classmethod
+     def handle_token(cls, parser, token):
+--- a/src/django_orm/utils/deprecation.py
++++ b/src/django_orm/utils/deprecation.py
+@@ -14,7 +14,7 @@
+ 
+ @functools.cache
+ def django_file_prefixes():
+-    file = getattr(django, "__file__", None)
++    file = getattr(django_orm, "__file__", None)
+     if file is None:
+         return ()
+     return (os.path.join(os.path.dirname(file), ""),)
+@@ -60,7 +60,7 @@
+     frames (e.g., exactly one decorator or shared helper function). If both
+     options are provided, `skip_name_prefixes` is applied first.
+ 
+-    Provide `internal_modules` (a tuple of names, defaulting to ("django",)) to
++    Provide `internal_modules` (a tuple of names, defaulting to ("django_orm",)) to
+     customize what counts as "internal". A frame is internal when its fully
+     qualified name starts with one of these names followed by a dot.
+ 
+@@ -77,7 +77,7 @@
+     """
+ 
+     if internal_modules is None:
+-        internal_modules = ("django",)
++        internal_modules = ("django_orm",)
+     if not isinstance(internal_modules, tuple):
+         raise TypeError("internal_modules must be a tuple of module names")
+     internal_prefixes = tuple(f"{mod}." for mod in internal_modules)
+--- a/src/django_orm/utils/translation/__init__.py
++++ b/src/django_orm/utils/translation/__init__.py
+@@ -5,7 +5,6 @@
+ from contextlib import ContextDecorator
+ from decimal import ROUND_UP, Decimal
+ 
+-from django_orm.utils.autoreload import autoreload_started, file_changed
+ from django_orm.utils.functional import lazy
+ from django_orm.utils.regex_helper import _lazy_re_compile
+ 
+@@ -65,17 +64,6 @@
+ 
+         if settings.USE_I18N:
+             from django_orm.utils.translation import trans_real as trans
+-            from django_orm.utils.translation.reloader import (
+-                translation_file_changed,
+-                watch_for_translation_changes,
+-            )
+-
+-            autoreload_started.connect(
+-                watch_for_translation_changes, dispatch_uid="translation_file_changed"
+-            )
+-            file_changed.connect(
+-                translation_file_changed, dispatch_uid="translation_file_changed"
+-            )
+         else:
+             from django_orm.utils.translation import trans_null as trans
+         setattr(self, real_name, getattr(trans, real_name))
