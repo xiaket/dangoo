@@ -1,6 +1,12 @@
+import os
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from py_compile import PycInvalidationMode, compile as compile_bytecode
+from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
-from dangoo.port import rewrite_imports
+from dangoo.port import rewrite_imports, save
 
 
 class PortTests(TestCase):
@@ -24,3 +30,25 @@ class PortTests(TestCase):
         )
         self.assertEqual(rewrite_imports(original), expected)
         self.assertEqual(rewrite_imports(expected), expected)
+
+    def test_port_invalidates_same_second_bytecode(self):
+        original = b"from django.db import models\n"
+        timestamp = 1_700_000_000_000_000_000
+        chmod = Path.chmod
+
+        def chmod_with_same_timestamp(path, mode):
+            chmod(path, mode)
+            os.utime(path, ns=(timestamp, timestamp))
+
+        with TemporaryDirectory() as directory:
+            source = Path(directory) / "models.py"
+            source.write_bytes(original)
+            os.utime(source, ns=(timestamp, timestamp))
+            compile_bytecode(
+                str(source), doraise=True, invalidation_mode=PycInvalidationMode.TIMESTAMP
+            )
+            with patch.object(Path, "chmod", chmod_with_same_timestamp):
+                save(source, rewrite_imports(original))
+
+            loader = SourceFileLoader("models", str(source))
+            self.assertIn("dangoo.db", loader.get_code("models").co_names)

@@ -87,13 +87,22 @@ def rewrite_imports(content):
 
 def save(path, content):
     path = path.resolve(strict=True)
-    mode = S_IMODE(path.stat().st_mode)
+    original = path.stat()
     with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
         staged = Path(temporary.name)
         try:
             temporary.write(content)
             temporary.close()
-            staged.chmod(mode)
+            staged.chmod(S_IMODE(original.st_mode))
+            replacement = staged.stat()
+            ns_per_second = 1_000_000_000
+            original_second = original.st_mtime_ns // ns_per_second
+            # Same-size edits must change the whole-second timestamp used by .pyc files.
+            if replacement.st_mtime_ns // ns_per_second <= original_second:
+                os.utime(
+                    staged,
+                    ns=(replacement.st_atime_ns, (original_second + 1) * ns_per_second),
+                )
             os.replace(staged, path)
         finally:
             staged.unlink(missing_ok=True)
