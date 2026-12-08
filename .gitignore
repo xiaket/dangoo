@@ -1,4 +1,7 @@
 /.venv/
 /dist/
+/.secret
+/buildkite-logs.sqlite3
+/buildkite-logs.sqlite3-*
 __pycache__/
 *.py[cod]
