@@ -146,11 +146,11 @@ def selected(relative: str) -> bool:
 def rename_source(source: str) -> str:
     # Dotted names also occur in settings, migration serialization, and imports
     # assembled at runtime. Template names and the gettext domain stay unchanged.
-    source = MODULE_PATH.sub("django_orm", source)
-    source = ROOT_IMPORT.sub(r"\g<1>django_orm", source)
+    source = MODULE_PATH.sub("dangoo", source)
+    source = ROOT_IMPORT.sub(r"\g<1>dangoo", source)
     return source.replace(
-        "DJANGO_SETTINGS_MODULE", "DJANGO_ORM_SETTINGS_MODULE"
-    ).replace("django-admin", "django-orm")
+        "DJANGO_SETTINGS_MODULE", "DANGOO_SETTINGS_MODULE"
+    ).replace("django-admin", "dangoo")
 
 
 def verify_archive(archive: Path) -> None:
@@ -171,7 +171,7 @@ def extract(archive: Path, staging: Path) -> list[Path]:
             if relative in LICENSE_FILES:
                 destination = Path(LICENSE_FILES[relative])
             elif relative.startswith("django/") and selected(relative[7:]):
-                destination = Path("src/django_orm", relative[7:])
+                destination = Path("src/dangoo", relative[7:])
             else:
                 continue
             with source.extractfile(member) as upstream:
@@ -182,7 +182,7 @@ def extract(archive: Path, staging: Path) -> list[Path]:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             files.append(destination)
-    version_module = Path("src/django_orm/_upstream.py")
+    version_module = Path("src/dangoo/_upstream.py")
     version = (*map(int, RELEASE.split(".")), "final", 0)
     (staging / version_module).write_text(f"VERSION = {version!r}\n", encoding="utf-8")
     files.append(version_module)
@@ -199,7 +199,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="django-orm-upstream-") as staging_name:
+    with tempfile.TemporaryDirectory(prefix="dangoo-upstream-") as staging_name:
         staging = Path(staging_name)
         files = extract(args.archive, staging)
         patch = ROOT / "scripts" / "upstream.patch"
@@ -220,7 +220,7 @@ def main() -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(expected)
         if args.check:
-            package = ROOT / "src" / "django_orm"
+            package = ROOT / "src" / "dangoo"
             expected = {ROOT / path for path in files} | {
                 package / name for name in LOCAL_MODULES
             }

@@ -1,0 +1,47 @@
+import string
+
+from dangoo.core.exceptions import ImproperlyConfigured
+from dangoo.template import Origin, TemplateDoesNotExist
+from dangoo.utils.html import conditional_escape
+
+from .base import BaseEngine
+
+
+class TemplateStrings(BaseEngine):
+    app_dirname = "template_strings"
+
+    def __init__(self, params):
+        params = params.copy()
+        options = params.pop("OPTIONS").copy()
+        if options:
+            raise ImproperlyConfigured("Unknown options: {}".format(", ".join(options)))
+        super().__init__(params)
+
+    def from_string(self, template_code):
+        return Template(template_code)
+
+    def get_template(self, template_name):
+        tried = []
+        for template_file in self.iter_template_filenames(template_name):
+            try:
+                with open(template_file, encoding="utf-8") as fp:
+                    template_code = fp.read()
+            except FileNotFoundError:
+                tried.append(
+                    (
+                        Origin(template_file, template_name, self),
+                        "Source does not exist",
+                    )
+                )
+            else:
+                return Template(template_code)
+        raise TemplateDoesNotExist(template_name, tried=tried, backend=self)
+
+
+class Template(string.Template):
+    def render(self, context=None, request=None):
+        if context is None:
+            context = {}
+        else:
+            context = {k: conditional_escape(v) for k, v in context.items()}
+        return self.safe_substitute(context)

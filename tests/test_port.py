@@ -1,6 +1,6 @@
 from unittest import TestCase
 
-from django_orm.port import rewrite_imports
+from dangoo.port import rewrite_imports
 
 
 class PortTests(TestCase):
@@ -17,10 +17,10 @@ class PortTests(TestCase):
             b"on_delete = django.db.models.deletion.CASCADE\r\n"
         )
         expected = original.replace(
-            b"from django import (", b"from django_orm import ("
+            b"from django import (", b"from dangoo import ("
         ).replace(
             b"import django.db.models.deletion\r\n",
-            b"import django_orm.db.models.deletion, django_orm as django\r\n",
+            b"import dangoo.db.models.deletion, dangoo as django\r\n",
         )
         self.assertEqual(rewrite_imports(original), expected)
         self.assertEqual(rewrite_imports(expected), expected)

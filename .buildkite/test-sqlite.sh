@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-archive=$(mktemp "${TMPDIR:-/tmp}/django-orm-upstream.XXXXXXXX")
+archive=$(mktemp "${TMPDIR:-/tmp}/dangoo-upstream.XXXXXXXX")
 trap 'rm -f -- "$archive"' EXIT
 
 uv sync --locked --group upstream

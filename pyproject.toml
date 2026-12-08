@@ -1,6 +1,6 @@
 [project]
 name = "dangoo"
-version = "0.1.0"
+version = "0.1.1"
 description = "Standalone distribution of Django's object-relational mapper"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-django-orm = "django_orm.cli:main"
+dangoo = "dangoo.cli:main"
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary,pool]>=3.1.12"]
@@ -39,4 +39,4 @@ requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "django_orm"
+module-name = "dangoo"

@@ -1,9 +1,9 @@
-# Django ORM Standalone
+# Dangoo
 
 An independently installable Python package extracted from Django 6.1.4. It
 includes models, query compilation, transactions, migrations, and database
-backends. It installs without the `Django` distribution and uses the `django_orm`
-import namespace. This repository builds the `dangoo` distribution.
+backends. Install the `dangoo` distribution to use `import dangoo`. The package
+does not require the `Django` distribution at runtime.
 
 ## Run a script
 
@@ -13,13 +13,13 @@ environment uses Python 3.12 by default.
 ```bash
 uv sync --locked
 uv run python - <<'PY'
-import django_orm
+import dangoo
 
-django_orm.setup(DATABASES={
-    "default": {"ENGINE": "django_orm.db.backends.sqlite3", "NAME": ":memory:"},
+dangoo.setup(DATABASES={
+    "default": {"ENGINE": "dangoo.db.backends.sqlite3", "NAME": ":memory:"},
 })
 
-from django_orm.db import connection, models
+from dangoo.db import connection, models
 
 
 class Book(models.Model):
@@ -39,24 +39,24 @@ PY
 
 For a project with migrations, put `INSTALLED_APPS` and `DATABASES` in a Python
 settings module. Put models in each installed app's `models.py` and import them
-after `django_orm.setup()`. Use `--settings` on the CLI or set
-`DJANGO_ORM_SETTINGS_MODULE` before launching your application.
+after `dangoo.setup()`. Use `--settings` on the CLI or set
+`DANGOO_SETTINGS_MODULE` before launching your application.
 
 ```bash
-uv run django-orm makemigrations books --settings=orm_settings
-uv run django-orm migrate --settings=orm_settings
-uv run django-orm showmigrations --settings=orm_settings
+uv run dangoo makemigrations books --settings=orm_settings
+uv run dangoo migrate --settings=orm_settings
+uv run dangoo showmigrations --settings=orm_settings
 ```
 
-For a long-running worker, call `django_orm.db.close_old_connections()` at job
-boundaries and `django_orm.db.connections.close_all()` when its database thread
+For a long-running worker, call `dangoo.db.close_old_connections()` at job
+boundaries and `dangoo.db.connections.close_all()` when its database thread
 shuts down. Call cleanup in the context that uses the connection.
 
 `uv sync --locked --extra postgres` installs the PostgreSQL driver and connection
 pool. The `mysql` and `oracle` extras install the drivers for MySQL or MariaDB and
 Oracle. GeoDjango also requires the relevant system libraries and spatial database
-extensions. Enable `django_orm.contrib.contenttypes` for generic relations and
-`django_orm.contrib.postgres` when using PostgreSQL-specific model features.
+extensions. Enable `dangoo.contrib.contenttypes` for generic relations and
+`dangoo.contrib.postgres` when using PostgreSQL-specific model features.
 
 ## Bring an existing project
 
@@ -72,10 +72,10 @@ changes Python imports in the files you pass it. Review custom `RunPython` code,
 third-party packages, and paths stored in strings separately.
 
 ```bash
-uv run python -m django_orm.port books/models.py books/migrations/*.py
-uv run python -m django_orm.port --write books/models.py books/migrations/*.py
-uv run django-orm makemigrations --check --dry-run --settings=orm_settings
-uv run django-orm migrate --plan --settings=orm_settings
+uv run python -m dangoo.port books/models.py books/migrations/*.py
+uv run python -m dangoo.port --write books/models.py books/migrations/*.py
+uv run dangoo makemigrations --check --dry-run --settings=orm_settings
+uv run dangoo migrate --plan --settings=orm_settings
 ```
 
 ## Test and reproduce the extraction
@@ -98,7 +98,7 @@ uv run --locked --group upstream python scripts/test_upstream.py /tmp/django-6.1
 uv run --locked --group upstream python scripts/test_upstream.py /tmp/django-6.1.4.tar.gz
 ```
 
-For another database, set `DJANGO_ORM_TEST_DATABASES` to a JSON object containing
+For another database, set `DANGOO_TEST_DATABASES` to a JSON object containing
 Django-style `default` and `other` database settings. Use a test server where the
 configured user can create and remove test databases. Append `--` and test labels
 to select suites, such as `-- postgres_tests backends migrations`.

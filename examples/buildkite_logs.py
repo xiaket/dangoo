@@ -1,4 +1,9 @@
-"""Sync Buildkite job logs to a local SQLite database with Django ORM."""
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["dangoo>=0.1.1"]
+# ///
+
+"""Sync Buildkite job logs to a local SQLite database with Dangoo."""
 
 import argparse
 import json
@@ -10,7 +15,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-import django_orm
+import dangoo
 
 API = "https://api.buildkite.com/v2/"
 
@@ -56,13 +61,13 @@ def list_items(url, token):
 
 
 def setup_database(path, *, create_schema=False):
-    django_orm.setup(
+    dangoo.setup(
         DATABASES={
-            "default": {"ENGINE": "django_orm.db.backends.sqlite3", "NAME": path}
+            "default": {"ENGINE": "dangoo.db.backends.sqlite3", "NAME": path}
         },
         USE_TZ=True,
     )
-    from django_orm.db import connection
+    from dangoo.db import connection
 
     if __package__:
         from .buildkite_models import BuildLog

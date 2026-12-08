@@ -26,7 +26,7 @@ class ProjectTests(TestCase):
     def python(self, *args, database="books.sqlite3"):
         env = os.environ.copy()
         env["DJANGO_SETTINGS_MODULE"] = "settings"
-        env["DJANGO_ORM_SETTINGS_MODULE"] = "settings"
+        env["DANGOO_SETTINGS_MODULE"] = "settings"
         env["ORM_TEST_DATABASE"] = database
         result = subprocess.run(
             [sys.executable, *args],
@@ -57,13 +57,13 @@ class ProjectTests(TestCase):
         )
 
     def test_new_project_migrates_and_queries(self):
-        self.settings("django_orm", contenttypes=True)
+        self.settings("dangoo", contenttypes=True)
         self.write(
             "books/models.py",
             """
-            from django_orm.contrib.contenttypes.fields import GenericForeignKey
-            from django_orm.contrib.contenttypes.models import ContentType
-            from django_orm.db import models
+            from dangoo.contrib.contenttypes.fields import GenericForeignKey
+            from dangoo.contrib.contenttypes.models import ContentType
+            from dangoo.db import models
 
             class Author(models.Model):
                 name = models.CharField(max_length=80)
@@ -78,21 +78,21 @@ class ProjectTests(TestCase):
                 content_object = GenericForeignKey()
         """,
         )
-        self.python("-m", "django_orm", "makemigrations", "books", "--noinput")
+        self.python("-m", "dangoo", "makemigrations", "books", "--noinput")
         migration = (self.root / "books/migrations/0001_initial.py").read_text()
-        self.assertIn("from django_orm.db import migrations, models", migration)
-        self.python("-m", "django_orm", "migrate", "--noinput")
-        self.python("-m", "django_orm", "makemigrations", "--check", "--dry-run")
+        self.assertIn("from dangoo.db import migrations, models", migration)
+        self.python("-m", "dangoo", "migrate", "--noinput")
+        self.python("-m", "dangoo", "makemigrations", "--check", "--dry-run")
         self.python(
             "-c",
             dedent("""
             import asyncio
 
-            import django_orm
-            django_orm.setup()
+            import dangoo
+            dangoo.setup()
 
             from books.models import Annotation, Author, Book
-            from django_orm.db import close_old_connections, connection, connections, transaction
+            from dangoo.db import close_old_connections, connection, connections, transaction
 
             try:
                 with transaction.atomic():
@@ -163,25 +163,25 @@ class ProjectTests(TestCase):
             "books/migrations/0001_initial.py",
             "books/migrations/0002_seed.py",
         ]
-        proposal = self.python("-m", "django_orm.port", *files)
-        self.assertIn("+from django_orm.db import migrations", proposal)
+        proposal = self.python("-m", "dangoo.port", *files)
+        self.assertIn("+from dangoo.db import migrations", proposal)
         self.assertIn(
             "from django.db import models", (self.root / files[0]).read_text()
         )
-        self.python("-m", "django_orm.port", "--write", *files)
-        self.assertEqual(self.python("-m", "django_orm.port", *files), "")
-        self.python("-m", "django_orm", "makemigrations", "--check", "--dry-run")
-        plan = self.python("-m", "django_orm", "migrate", "--plan")
+        self.python("-m", "dangoo.port", "--write", *files)
+        self.assertEqual(self.python("-m", "dangoo.port", *files), "")
+        self.python("-m", "dangoo", "makemigrations", "--check", "--dry-run")
+        plan = self.python("-m", "dangoo", "migrate", "--plan")
         self.assertIn("No planned migration operations", plan)
         self.assertEqual(self.snapshot("books.sqlite3"), original)
 
         model_file = self.root / "books/models.py"
         with model_file.open("a") as handle:
             handle.write("    pages = models.PositiveIntegerField(default=0)\n")
-        self.python("-m", "django_orm", "makemigrations", "books", "--noinput")
-        self.python("-m", "django_orm", "migrate", "--noinput")
+        self.python("-m", "dangoo", "makemigrations", "books", "--noinput")
+        self.python("-m", "dangoo", "migrate", "--noinput")
         self.python(
-            "-m", "django_orm", "migrate", "--noinput", database="replay.sqlite3"
+            "-m", "dangoo", "migrate", "--noinput", database="replay.sqlite3"
         )
         upgraded = self.snapshot("books.sqlite3")
         self.assertEqual(upgraded, self.snapshot("replay.sqlite3"))
@@ -189,7 +189,7 @@ class ProjectTests(TestCase):
         self.assertEqual(upgraded[2][0][:-1], original[2][0])
         self.assertEqual(upgraded[2][0][-1], 0)
 
-        self.python("-m", "django_orm", "migrate", "books", "0002", "--noinput")
+        self.python("-m", "dangoo", "migrate", "books", "0002", "--noinput")
         reverted = self.snapshot("books.sqlite3")
         self.assertEqual(reverted[1:], original[1:])
         self.assertNotIn("pages", dict(reverted[0])["books_book"])

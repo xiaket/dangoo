@@ -63,21 +63,21 @@ SPATIAL_ORM_TESTS = (
 
 def overlay_standalone(tree):
     upstream = tree / "django"
-    target = tree / "django_orm"
+    target = tree / "dangoo"
     upstream.rename(target)
     for directory in (target, tree / "tests"):
         for path in directory.rglob("*.py"):
             data = path.read_bytes()
             updated = rename_source(data.decode("utf-8"))
             if directory.name == "tests":
-                updated = DJANGO_MODULE_COMMAND.sub(r"\g<1>django_orm\2", updated)
+                updated = DJANGO_MODULE_COMMAND.sub(r"\g<1>dangoo\2", updated)
             updated = updated.encode("utf-8")
             if data != updated:
                 path.write_bytes(updated)
     # The upstream runner and some fixtures import framework modules such as
     # django.test and auth. Those modules are only available in this test tree.
     shutil.copytree(
-        ROOT / "src" / "django_orm",
+        ROOT / "src" / "dangoo",
         target,
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("__pycache__"),
@@ -96,21 +96,21 @@ def main():
         test_arguments = test_arguments[1:]
     verify_archive(args.archive)
 
-    with tempfile.TemporaryDirectory(prefix="django-orm-tests-") as directory:
+    with tempfile.TemporaryDirectory(prefix="dangoo-tests-") as directory:
         with tarfile.open(args.archive, "r:gz") as source:
             source.extractall(directory, filter="data")
         tree = Path(directory) / f"django-{RELEASE}"
-        namespace = "django" if args.original else "django_orm"
+        namespace = "django" if args.original else "dangoo"
         if not args.original:
             overlay_standalone(tree)
 
         env = os.environ.copy()
         env.pop("DJANGO_SETTINGS_MODULE", None)
-        env.pop("DJANGO_ORM_SETTINGS_MODULE", None)
+        env.pop("DANGOO_SETTINGS_MODULE", None)
         env["PYTHONPATH"] = str(tree)
         env["ORM_TEST_NAMESPACE"] = namespace
         test_settings = "test_sqlite"
-        if "DJANGO_ORM_TEST_DATABASES" in env:
+        if "DANGOO_TEST_DATABASES" in env:
             shutil.copyfile(
                 ROOT / "tests" / "database_settings.py",
                 tree / "tests" / "orm_database_settings.py",

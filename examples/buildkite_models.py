@@ -1,4 +1,4 @@
-from django_orm.db import models
+from dangoo.db import models
 
 
 class BuildLog(models.Model):
