@@ -193,6 +193,19 @@
 -
 -signals.request_started.connect(close_old_connections)
 -signals.request_finished.connect(close_old_connections)
+--- a/src/django_orm/db/backends/mysql/operations.py
++++ b/src/django_orm/db/backends/mysql/operations.py
+@@ -392,2 +392,10 @@ class DatabaseOperations(BaseDatabaseOperations):
+                 lookup = "JSON_UNQUOTE(%s)"
++        elif (
++            internal_type == "UUIDField"
++            and lookup_type == "icontains"
++            and self.connection.mysql_is_mariadb
++        ):
++            # Use the connection collation when matching native UUID
++            # substrings case-insensitively (Django #37576).
++            lookup = "CAST(%s AS CHAR)"
+         return lookup
 --- a/src/django_orm/db/utils.py
 +++ b/src/django_orm/db/utils.py
 @@ -108,6 +108,9 @@
