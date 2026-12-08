@@ -1,0 +1,15 @@
+steps:
+  - label: "Unit tests · Python {{matrix}}"
+    key: unit-tests
+    matrix: ["3.12", "3.15"]
+    env:
+      UV_PYTHON: "{{matrix}}"
+    command: uv run --locked --group upstream python -m unittest discover -s tests -v
+    timeout_in_minutes: 10
+
+  - label: "Upstream ORM tests · SQLite"
+    key: upstream-sqlite
+    env:
+      UV_PYTHON: "3.12"
+    command: bash .buildkite/test-sqlite.sh
+    timeout_in_minutes: 15

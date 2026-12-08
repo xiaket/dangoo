@@ -111,3 +111,12 @@ update the pin and archive hash, reapply the local patches, and run the original
 standalone, and wheel tests before releasing. Django's licenses and contributor
 notices are included with the distribution. See `LICENSE` for this project's
 license and `LICENSE.django` for the upstream Django license.
+
+## Buildkite
+
+Configure the pipeline's initial command as `buildkite-agent pipeline upload`.
+Buildkite loads `.buildkite/pipeline.yml` from the checkout. Agents need Bash,
+Git, curl, and `uv` on `PATH`, plus access to GitHub and the Python package index.
+
+The pipeline runs the repository's unit and migration tests on Python 3.12 and
+3.15, and runs the upstream ORM suite against SQLite in a separate job.
