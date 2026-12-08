@@ -390,6 +390,14 @@ class DatabaseOperations(BaseDatabaseOperations):
                 "iregex",
             ):
                 lookup = "JSON_UNQUOTE(%s)"
+        elif (
+            internal_type == "UUIDField"
+            and lookup_type == "icontains"
+            and self.connection.mysql_is_mariadb
+        ):
+            # Use the connection collation when matching native UUID
+            # substrings case-insensitively (Django #37576).
+            lookup = "CAST(%s AS CHAR)"
         return lookup
 
     def on_conflict_suffix_sql(self, fields, on_conflict, update_fields, unique_fields):
