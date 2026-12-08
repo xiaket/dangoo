@@ -1,5 +1,5 @@
 [project]
-name = "django-orm-standalone"
+name = "dangoo"
 version = "0.1.0"
 description = "Standalone distribution of Django's object-relational mapper"
 readme = "README.md"

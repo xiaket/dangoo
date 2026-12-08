@@ -4,7 +4,7 @@ from django_orm._upstream import VERSION
 from django_orm.utils.version import get_version
 
 UPSTREAM_VERSION = get_version(VERSION)
-__version__ = version("django-orm-standalone")
+__version__ = version("dangoo")
 
 
 def setup(**options):

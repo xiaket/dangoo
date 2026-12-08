@@ -1,0 +1,62 @@
+name: Publish dangoo
+
+on:
+  push:
+    branches: [release]
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: '0.13.6'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Run project tests
+        run: uv run --locked --group upstream python -m unittest discover -s tests -v
+      - name: Build distributions
+        run: uv build --no-sources
+      - name: Test the installed wheel
+        run: |
+          uv venv "$RUNNER_TEMP/wheel-env"
+          wheel_python="$RUNNER_TEMP/wheel-env/bin/python"
+          uv pip install --python "$wheel_python" dist/*.whl
+          "$wheel_python" -c 'from importlib.util import find_spec; assert find_spec("django") is None'
+          "$wheel_python" -m unittest discover -s tests -v
+      - uses: actions/upload-artifact@v7
+        with:
+          name: distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.repository == 'xiaket/django-orm'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/dangoo/
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist/
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Publish to PyPI
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+        run: uv publish --check-url https://pypi.org/simple/ dist/*

@@ -234,7 +234,7 @@ wheels = [
 ]
 
 [[package]]
-name = "django-orm-standalone"
+name = "dangoo"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

@@ -3,7 +3,7 @@
 An independently installable Python package extracted from Django 6.1.4. It
 includes models, query compilation, transactions, migrations, and database
 backends. It installs without the `Django` distribution and uses the `django_orm`
-import namespace. This repository builds the `django-orm-standalone` distribution.
+import namespace. This repository builds the `dangoo` distribution.
 
 ## Run a script
 
